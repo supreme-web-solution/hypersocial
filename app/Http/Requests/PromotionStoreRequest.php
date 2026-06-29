@@ -100,8 +100,13 @@ class PromotionStoreRequest extends FormRequest
             }
 
             $connected = app(PromotionPlatformCatalog::class)->connectedPlatformKeys((int) $this->user()->id);
-            foreach ((array) $this->input('platforms', []) as $platform) {
-                if (! is_string($platform) || ! in_array($platform, $connected, true)) {
+            $platforms = array_values(array_filter(
+                (array) $this->input('platforms', []),
+                fn ($p) => is_string($p) && $p !== ''
+            ));
+
+            foreach ($platforms as $platform) {
+                if (! in_array($platform, $connected, true)) {
                     $validator->errors()->add(
                         'platforms',
                         'One or more platforms are not connected. Link them in Settings → Social posting.'

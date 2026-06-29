@@ -7,7 +7,7 @@ use App\Http\Controllers\PromotionTopicController;
 use App\Http\Middleware\EnsurePromotionEnabled;
 use Illuminate\Support\Facades\Route;
 
-Route::inertia('/', 'Welcome')->name('home');
+Route::get('/', fn () => redirect()->route('login'))->name('home');
 
 Route::middleware(['auth', 'verified', EnsurePromotionEnabled::class])->group(function () {
     Route::get('dashboard', DashboardController::class)->name('dashboard');

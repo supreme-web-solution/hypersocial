@@ -101,12 +101,16 @@ watch(
         posts.forEach((post) => {
             const prev = prevStatuses.value[post.id];
             if (prev === 'generating' && post.status === 'ready') {
-                toast.success(`✅ "${post.topic ?? `Post #${post.id}`}" is ready to publish!`);
+                toast.success(
+                    post.content_type === 'email'
+                        ? `✅ "${post.topic ?? `Post #${post.id}`}" is ready — copy it from the posts list.`
+                        : `✅ "${post.topic ?? `Post #${post.id}`}" is ready to publish!`,
+                );
             }
             if (prev === 'generating' && post.status === 'failed') {
                 toast.error(`❌ Generation failed for "${post.topic ?? `Post #${post.id}`}".`);
             }
-            if (prev === 'publishing' && post.status === 'published') {
+            if (prev === 'publishing' && post.status === 'published' && post.content_type !== 'email') {
                 toast.success(`🚀 "${post.topic ?? `Post #${post.id}`}" published!`);
             }
             prevStatuses.value[post.id] = post.status;
@@ -170,7 +174,7 @@ type EmailType = 'promotional' | 'follow-up' | 'newsletter';
 
 const EMAIL_TYPE_OPTIONS: Array<{ key: EmailType; label: string; description: string }> = [
     { key: 'promotional', label: 'Promotional', description: 'Drive clicks with a direct offer' },
-    { key: 'follow-up', label: 'Follow-up', description: 'Nurture leads who showed interest' },
+    { key: 'follow-up', label: 'Follow-up', description: 'Re-engage people who showed interest' },
     { key: 'newsletter', label: 'Newsletter', description: 'Educate and build trust over time' },
 ];
 
@@ -203,11 +207,11 @@ const wizardStepLabels: Record<WizardStep, string> = {
     1: 'Topic',
     2: 'Format',
     3: 'Script',
-    4: 'Launch',
+    4: 'Generate',
 };
 
 function stepDisplayLabel(step: WizardStep): string {
-    if (step === 3 && !isVideoFormat.value) return 'Launch';
+    if (step === 3 && !isVideoFormat.value) return selectedFormat.value === 'email' ? 'Generate' : 'Launch';
     if (step === 4) return 'Launch';
 
     return wizardStepLabels[step];
@@ -762,6 +766,42 @@ function fmtDate(v: string | null): string {
     return new Date(v).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 
+function postCopyPayload(post: PromotionPost): string {
+    if (post.content_type === 'email') {
+        const parts: string[] = [];
+        if (post.email_subject) parts.push(`Subject: ${post.email_subject}`);
+        const body = post.email_body || post.text_body;
+        if (body) parts.push(body);
+        return parts.join('\n\n');
+    }
+
+    const parts: string[] = [];
+    if (post.text_body) parts.push(post.text_body);
+    if (post.hashtags?.length) {
+        parts.push(post.hashtags.map((t) => (t.startsWith('#') ? t : `#${t}`)).join(' '));
+    }
+    return parts.join('\n\n');
+}
+
+async function copyPostContent(post: PromotionPost): Promise<void> {
+    const text = postCopyPayload(post);
+    if (!text.trim()) {
+        toast.error('Nothing to copy yet — wait for generation to finish.');
+        return;
+    }
+
+    try {
+        await navigator.clipboard.writeText(text);
+        toast.success(post.content_type === 'email' ? 'Email copied to clipboard' : 'Content copied to clipboard');
+    } catch {
+        toast.error('Could not copy to clipboard');
+    }
+}
+
+function canCopyPost(post: PromotionPost): boolean {
+    return post.status !== 'generating' && postCopyPayload(post).trim().length > 0;
+}
+
 const suggestions = computed(() => props.suggestedTopics ?? []);
 
 const statItems = computed(() => [
@@ -1113,19 +1153,19 @@ const statItems = computed(() => [
                 </div>
             </div>
 
-            <!-- ── Launch step ─────────────────────────────────────── -->
+            <!-- ── Generate / Launch step ─────────────────────────────────────── -->
             <div v-else-if="wizardStep === launchWizardStep" class="flex-1 min-h-0 overflow-y-auto px-5 py-5 space-y-5">
                     <div class="space-y-1">
-                        <h3 class="text-sm font-semibold">Where & how to publish</h3>
+                        <h3 class="text-sm font-semibold">{{ selectedFormat === 'email' ? 'Review & generate' : 'Where & how to publish' }}</h3>
                         <p class="text-xs text-muted-foreground">Topic: <span class="font-medium text-foreground">{{ topicInput }}</span></p>
                     </div>
 
-                    <!-- Email audience notice (replaces platform picker) -->
+                    <!-- Email: copy-only notice -->
                     <div v-if="selectedFormat === 'email'" class="flex items-start gap-3 rounded-xl border border-purple-500/20 bg-purple-500/5 px-4 py-3">
-                        <Icon icon="heroicons:envelope" class="size-4 text-purple-500 shrink-0 mt-0.5" />
+                        <Icon icon="heroicons:clipboard-document" class="size-4 text-purple-500 shrink-0 mt-0.5" />
                         <div>
-                            <p class="text-xs font-semibold text-purple-700 dark:text-purple-400">Sends to your leads list</p>
-                            <p class="text-xs text-muted-foreground mt-1">This email will be delivered to all leads in your audience. You can schedule it below or publish immediately from the posts list.</p>
+                            <p class="text-xs font-semibold text-purple-700 dark:text-purple-400">Copy to your email tool</p>
+                            <p class="text-xs text-muted-foreground mt-1">We generate the subject and body here. Copy the result and paste it into Mailchimp, Gmail, or whatever you use — nothing is sent from this app.</p>
                         </div>
                     </div>
 
@@ -1160,8 +1200,8 @@ const statItems = computed(() => [
                         </div>
                     </div>
 
-                    <!-- Publish mode -->
-                    <div class="space-y-2">
+                    <!-- Publish mode (social only) -->
+                    <div v-if="selectedFormat !== 'email'" class="space-y-2">
                         <Label class="text-xs font-semibold">Publish mode</Label>
                         <div class="grid grid-cols-2 gap-2">
                             <button type="button"
@@ -1283,7 +1323,7 @@ const statItems = computed(() => [
                     <span class="text-foreground font-medium">Promotion Posts</span>
                 </div>
                 <h1 class="text-xl font-bold tracking-tight">Promotion Posts</h1>
-                <p class="text-sm text-muted-foreground">Create and schedule rich social campaigns for your brand.</p>
+                <p class="text-sm text-muted-foreground">Create and schedule social posts, or generate email copy to paste elsewhere.</p>
             </div>
             <div class="flex items-center gap-2">
                 <Button as-child size="sm" variant="outline" class="h-8 text-xs gap-1.5">
@@ -1480,7 +1520,7 @@ const statItems = computed(() => [
 
                     <!-- Error notice -->
                     <div
-                        v-if="needsRepublish(post)"
+                        v-if="post.content_type !== 'email' && needsRepublish(post)"
                         class="rounded-lg border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-[0.65rem] text-amber-800 dark:text-amber-300"
                     >
                         Marked published here, but the platform did not confirm the post. Use <strong>Retry publish</strong> once caption and image are ready.
@@ -1488,7 +1528,7 @@ const statItems = computed(() => [
 
                     <p v-if="post.last_error" class="text-xs text-rose-500 flex items-start gap-1">
                         <Icon icon="heroicons:exclamation-triangle" class="size-3.5 shrink-0 mt-0.5" />
-                        <span class="line-clamp-3">{{ formatPublishError(post.last_error) }}</span>
+                        <span class="line-clamp-3">{{ post.content_type === 'email' ? post.last_error : formatPublishError(post.last_error) }}</span>
                     </p>
 
                     <!-- Text preview — 3 readable lines + Preview button -->
@@ -1509,8 +1549,20 @@ const statItems = computed(() => [
                         <span v-if="(post.hashtags?.length ?? 0) > 5" class="text-[0.68rem] text-muted-foreground px-1">+{{ (post.hashtags?.length ?? 0) - 5 }}</span>
                     </div>
 
-                    <!-- Platforms (social posts only — not email) -->
-                    <div v-if="post.content_type !== 'email'" class="space-y-1.5">
+                    <!-- Email subject preview + copy hint -->
+                    <template v-if="post.content_type === 'email'">
+                        <div v-if="post.email_subject" class="rounded-lg border border-purple-500/20 bg-purple-500/5 px-3 py-2">
+                            <p class="text-[0.65rem] font-semibold text-purple-700 dark:text-purple-400">Subject</p>
+                            <p class="text-xs font-medium mt-0.5 line-clamp-1">{{ post.email_subject }}</p>
+                        </div>
+                        <div class="flex items-center gap-2 text-[0.65rem] text-muted-foreground">
+                            <Icon icon="heroicons:clipboard-document" class="size-3.5 text-purple-500 shrink-0" />
+                            Copy and paste into your email tool
+                        </div>
+                    </template>
+
+                    <!-- Platforms (social posts only) -->
+                    <div v-else class="space-y-1.5">
                         <p class="text-[0.65rem] font-semibold text-muted-foreground uppercase tracking-wide">Publish to</p>
                         <div class="flex flex-wrap gap-1.5">
                             <button
@@ -1539,17 +1591,8 @@ const statItems = computed(() => [
                         </div>
                     </div>
 
-                    <!-- Email audience notice -->
-                    <div v-else class="flex items-start gap-2 rounded-lg border border-purple-500/20 bg-purple-500/5 px-3 py-2">
-                        <Icon icon="heroicons:users" class="size-3.5 text-purple-500 shrink-0 mt-0.5" />
-                        <div>
-                            <p class="text-[0.65rem] font-semibold text-purple-700 dark:text-purple-400">Sends to your leads list</p>
-                            <p class="text-[0.6rem] text-muted-foreground mt-0.5">Schedule this email and it will be delivered to all leads in your audience.</p>
-                        </div>
-                    </div>
-
-                    <!-- Schedule / published date -->
-                    <div v-if="post.scheduled_for || post.published_at" class="flex items-center justify-end">
+                    <!-- Schedule / published date (social only) -->
+                    <div v-if="post.content_type !== 'email' && (post.scheduled_for || post.published_at)" class="flex items-center justify-end">
                         <span v-if="post.scheduled_for" class="text-xs text-muted-foreground flex items-center gap-1">
                             <Icon icon="heroicons:calendar" class="size-3.5" />{{ fmtDate(post.scheduled_for) }}
                         </span>
@@ -1568,23 +1611,55 @@ const statItems = computed(() => [
                     </div>
                 </div>
 
-                <!-- ── Action bar ───────────────────────────────────────── -->
-                <div class="shrink-0 border-t border-border/50 bg-muted/10 px-4 py-2.5 space-y-2">
-                    <!-- Schedule input -->
+                <!-- ── Action bar: email (copy only) ─────────────────────── -->
+                <div v-if="post.content_type === 'email'" class="shrink-0 border-t border-border/50 bg-muted/10 px-4 py-2.5">
+                    <div class="flex items-center gap-1.5">
+                        <Button
+                            size="sm"
+                            variant="ghost"
+                            class="h-8 px-2.5 text-xs gap-1.5 text-muted-foreground hover:text-foreground"
+                            :disabled="!post.text_body && !post.email_body"
+                            title="Preview full content"
+                            @click="previewPost = post"
+                        >
+                            <Icon icon="heroicons:eye" class="size-3.5 shrink-0" />
+                            Preview
+                        </Button>
+                        <div class="flex-1" />
+                        <Button size="sm" variant="outline" class="h-8 w-8 p-0" :disabled="post.status === 'generating'" title="Regenerate" @click="generate(post)">
+                            <Icon icon="heroicons:arrow-path" class="size-3.5" :class="post.status === 'generating' ? 'animate-spin' : ''" />
+                        </Button>
+                        <Button size="sm" variant="outline" class="h-8 w-8 p-0" :class="editingPostId === post.id ? 'border-primary/50 bg-primary/5 text-primary' : ''" title="Edit" @click="startEdit(post)">
+                            <Icon icon="heroicons:pencil" class="size-3.5" />
+                        </Button>
+                        <Button size="sm" variant="outline" class="h-8 w-8 p-0" title="Duplicate in library" @click="duplicatePost(post)">
+                            <Icon icon="heroicons:document-duplicate" class="size-3.5" />
+                        </Button>
+                        <Button size="sm" class="h-8 px-3 text-xs gap-1.5 bg-primary text-primary-foreground hover:opacity-90" :disabled="!canCopyPost(post)" @click="copyPostContent(post)">
+                            <Icon icon="heroicons:clipboard-document" class="size-3.5 shrink-0" />
+                            Copy email
+                        </Button>
+                        <Button size="sm" variant="ghost" class="h-8 w-8 p-0 text-destructive hover:bg-destructive/10 hover:text-destructive shrink-0" title="Delete" @click="destroy(post)">
+                            <Icon icon="heroicons:trash" class="size-3.5" />
+                        </Button>
+                    </div>
+                </div>
+
+                <!-- ── Action bar: social (schedule + publish) ───────────── -->
+                <div v-else class="shrink-0 border-t border-border/50 bg-muted/10 px-4 py-2.5 space-y-2">
                     <input
                         type="datetime-local"
                         class="w-full h-8 rounded-lg border bg-background px-2.5 text-xs text-muted-foreground"
                         :value="post.scheduled_for ? new Date(post.scheduled_for).toISOString().slice(0, 16) : ''"
                         @change="schedule(post, ($event.target as HTMLInputElement).value)"
                     />
-                    <!-- Buttons row -->
                     <div class="flex items-center gap-1.5">
                         <!-- Preview -->
                         <Button
                             size="sm"
                             variant="ghost"
                             class="h-8 px-2.5 text-xs gap-1.5 text-muted-foreground hover:text-foreground"
-                            :disabled="!post.text_body && !post.primary_asset?.url"
+                            :disabled="!post.text_body && !post.primary_asset?.url && !post.email_body"
                             title="Preview full content"
                             @click="previewPost = post"
                         >
@@ -1614,12 +1689,12 @@ const statItems = computed(() => [
                         >
                             <Icon icon="heroicons:pencil" class="size-3.5" />
                         </Button>
-                        <!-- Copy -->
+                        <!-- Duplicate -->
                         <Button
                             size="sm"
                             variant="outline"
                             class="h-8 w-8 p-0"
-                            title="Copy post"
+                            title="Duplicate in library"
                             @click="duplicatePost(post)"
                         >
                             <Icon icon="heroicons:document-duplicate" class="size-3.5" />
@@ -1792,7 +1867,7 @@ const statItems = computed(() => [
                     </div>
 
                     <!-- Scheduling info -->
-                    <div v-if="previewPost.scheduled_for || previewPost.published_at" class="text-xs text-muted-foreground flex items-center gap-1.5">
+                    <div v-if="previewPost.content_type !== 'email' && (previewPost.scheduled_for || previewPost.published_at)" class="text-xs text-muted-foreground flex items-center gap-1.5">
                         <Icon icon="heroicons:calendar-days" class="size-3.5" />
                         <span v-if="previewPost.scheduled_for">Scheduled for {{ fmtDate(previewPost.scheduled_for) }}</span>
                         <span v-else-if="previewPost.published_at" class="text-emerald-600">Published {{ fmtDate(previewPost.published_at) }}</span>
@@ -1828,9 +1903,20 @@ const statItems = computed(() => [
                         @click="duplicatePost(previewPost); previewPost = null"
                     >
                         <Icon icon="heroicons:document-duplicate" class="size-3.5" />
-                        Copy
+                        Duplicate
                     </Button>
                     <Button
+                        v-if="previewPost.content_type === 'email'"
+                        size="sm"
+                        class="h-8 text-xs gap-1.5 bg-primary text-primary-foreground hover:opacity-90 ml-auto"
+                        :disabled="!canCopyPost(previewPost)"
+                        @click="copyPostContent(previewPost); previewPost = null"
+                    >
+                        <Icon icon="heroicons:clipboard-document" class="size-3.5" />
+                        Copy email
+                    </Button>
+                    <Button
+                        v-else
                         size="sm"
                         class="h-8 text-xs gap-1.5 bg-primary text-primary-foreground hover:opacity-90 ml-auto"
                         :disabled="isPublishingPost(previewPost) || !canPublishPost(previewPost)"

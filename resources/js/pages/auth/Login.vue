@@ -2,7 +2,6 @@
 import { Form, Head } from '@inertiajs/vue3';
 import { CheckCircle2 } from '@lucide/vue';
 import InputError from '@/components/InputError.vue';
-import PasskeyVerify from '@/components/PasskeyVerify.vue';
 import PasswordInput from '@/components/PasswordInput.vue';
 import TextLink from '@/components/TextLink.vue';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -35,8 +34,6 @@ defineProps<{
         <CheckCircle2 class="size-4" />
         <AlertDescription>{{ status }}</AlertDescription>
     </Alert>
-
-    <PasskeyVerify />
 
     <Form
         v-bind="store.form()"
@@ -102,10 +99,5 @@ defineProps<{
                 Sign in
             </Button>
         </div>
-
-        <p class="text-center text-sm text-muted-foreground">
-            Don't have an account?
-            <TextLink :href="register()" :tabindex="5" class="font-medium">Create one free</TextLink>
-        </p>
     </Form>
 </template>

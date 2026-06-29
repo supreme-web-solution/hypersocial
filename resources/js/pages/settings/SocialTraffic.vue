@@ -260,20 +260,6 @@ function displayPlatformName(platform: string): string {
             description="Connect social accounts via Zernio to publish AI-generated posts from HyperSocial."
         />
 
-        <Card v-if="appUrlMismatch" class="border-amber-500/40 bg-amber-500/5">
-            <CardContent class="space-y-3 p-4 text-sm text-muted-foreground">
-                <p class="font-medium text-foreground">Open the app using APP_URL (required for OAuth)</p>
-                <p>
-                    You are on <code class="text-xs">{{ requestOrigin }}</code> but
-                    <code class="text-xs">APP_URL</code> is <code class="text-xs">{{ appUrl }}</code>.
-                    Connecting social accounts only works when you browse and log in on
-                    <strong>the same host</strong> as <code class="text-xs">APP_URL</code>.
-                </p>
-                <Button v-if="appUrl" as-child size="sm" variant="outline">
-                    <a :href="connectHref('/settings/social-traffic')">Open {{ appUrl }}/settings/social-traffic</a>
-                </Button>
-            </CardContent>
-        </Card>
 
         <Card v-if="!zernioConfigured" class="border-amber-500/40 bg-amber-500/5">
             <CardContent class="p-4 text-sm text-muted-foreground">

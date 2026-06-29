@@ -53,10 +53,3 @@ Route::middleware(['auth'])->group(function () {
     Route::post('settings/social-traffic/zernio/link-profile', [SocialTrafficController::class, 'linkZernioProfile'])
         ->name('settings.social-traffic.zernio.link-profile');
 });
-
-Route::get('.well-known/passkey-endpoints', function () {
-    return response()->json([
-        'enroll' => route('security.edit'),
-        'manage' => route('security.edit'),
-    ]);
-})->name('well-known.passkeys');
