@@ -7,7 +7,7 @@ use Illuminate\Console\Command;
 class QueueDevCommand extends Command
 {
     protected $signature = 'queue:dev
-                            {--timeout=180 : Seconds before a job times out}
+                            {--timeout=900 : Seconds before a job times out (match promotion-generate Horizon supervisor)}
                             {--tries=3 : Number of attempts per job}';
 
     protected $description = 'Run promotion queue workers (Windows-compatible alternative to Horizon)';

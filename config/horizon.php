@@ -192,44 +192,66 @@ return [
     | Queue Worker Configuration
     |--------------------------------------------------------------------------
     |
-    | Here you may define the queue worker settings used by your application
-    | in all environments. These supervisors and settings handle all your
-    | queued jobs and will be provisioned by Horizon during deployment.
+    | Two supervisors by workload — not by feature:
+    |
+    | - promotion-generate: AI / image / video (CPU + memory heavy)
+    | - promotion-publish + default: API publishing + light jobs (I/O bound)
+    |
+    | On a 4GB shared server, keep total workers low (e.g. 2 generate + 3 publish).
     |
     */
 
     'defaults' => [
-        'supervisor-promotion' => [
+        'supervisor-promotion-generate' => [
             'connection' => 'redis',
             'queue' => [
                 env('PROMOTION_QUEUE_GENERATE', 'promotion-generate'),
+            ],
+            'balance' => 'simple',
+            'maxProcesses' => 1,
+            'maxTime' => 3600,
+            'maxJobs' => 500,
+            'memory' => 512,
+            'tries' => 2,
+            'timeout' => 900,
+            'nice' => 0,
+        ],
+        'supervisor-promotion-publish' => [
+            'connection' => 'redis',
+            'queue' => [
                 env('PROMOTION_QUEUE_PUBLISH', 'promotion-publish'),
                 'default',
             ],
             'balance' => 'auto',
             'autoScalingStrategy' => 'time',
             'maxProcesses' => 1,
-            'maxTime' => 0,
-            'maxJobs' => 0,
+            'maxTime' => 3600,
+            'maxJobs' => 500,
             'memory' => 256,
             'tries' => 3,
-            'timeout' => 180,
+            'timeout' => 120,
             'nice' => 0,
         ],
     ],
 
     'environments' => [
         'production' => [
-            'supervisor-promotion' => [
-                'maxProcesses' => 10,
+            'supervisor-promotion-generate' => [
+                'maxProcesses' => (int) env('HORIZON_GENERATE_MAX_PROCESSES', 2),
+            ],
+            'supervisor-promotion-publish' => [
+                'maxProcesses' => (int) env('HORIZON_PUBLISH_MAX_PROCESSES', 3),
                 'balanceMaxShift' => 1,
                 'balanceCooldown' => 3,
             ],
         ],
 
         'local' => [
-            'supervisor-promotion' => [
-                'maxProcesses' => 3,
+            'supervisor-promotion-generate' => [
+                'maxProcesses' => 1,
+            ],
+            'supervisor-promotion-publish' => [
+                'maxProcesses' => 1,
             ],
         ],
     ],
